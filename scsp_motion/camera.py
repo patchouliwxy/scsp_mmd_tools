@@ -113,14 +113,19 @@ def _actor_anchor_mmd(w,sample_frames_30,actor_positions):
 def bake_camera(path,count,origin,root_basis,rules,actor_positions=None,slot_characters=None):
     smooth=rules.get('camera_interpolation','smooth')=='smooth'
     data=read_json(path); shots=sorted(data['cameraWorkData'],key=lambda w:w['startFrame'])
-    moves={}
-    for m in data['customCameraMoveData']:
-        if m['moveID'] in moves:raise ValueError('相机 moveID 重复')
-        moves[m['moveID']]=m
     sample_count=(count-1)*2+1 if smooth else count
     positions=np.zeros((sample_count,3)); rotations=np.zeros((sample_count,3)); fovs=np.full(sample_count,30.)
     zoom_refs=np.zeros((sample_count,3))
     source_times=np.arange(sample_count)/(60 if smooth else 30); ignored=collections.Counter(); applied=collections.Counter(); segments=[]
+    moves={}
+    for m in data['customCameraMoveData']:
+        mid=m.get('moveID') or ''
+        # Ignore empty placeholder rows exported in older songs (e.g. 008_alstro).
+        if not mid or not m.get('cameraPos'):
+            continue
+        if mid in moves and moves[mid]!=m:
+            ignored['duplicate_move_id']+=1
+        moves[mid]=m
     camera_axes=np.asarray(rules['camera_axes']);scale=float(rules['units_per_meter'])
     height_scales=_character_height_scales()
     slot_map={int(k):int(v) for k,v in (slot_characters or {}).items()}
@@ -144,8 +149,13 @@ def bake_camera(path,count,origin,root_basis,rules,actor_positions=None,slot_cha
         mask=(source_times>=start-1e-8)&(source_times<end-1e-8)
         if not mask.any():continue
         t_raw=np.clip((source_times[mask]-start)/max(end-start,1e-8),0,1)
-        speed=float(w.get('moveSpeed',1))
-        if not np.isfinite(speed) or speed<=0:raise ValueError('相机 moveSpeed 必须为正有限数')
+        raw_speed=w.get('moveSpeed',1)
+        speed=1.0 if raw_speed is None else float(raw_speed)
+        if not np.isfinite(speed):raise ValueError('相机 moveSpeed 必须为有限数')
+        # Older songs use moveSpeed <= 0 (typically -1.0) as an unset/default sentinel.
+        if speed<=0:
+            ignored['moveSpeed_nonpositive']+=1
+            speed=1.0
         t_prog=np.power(t_raw,speed) if abs(speed-1.)>=1e-6 else t_raw
         t=t_prog;easing_curve=None
         if w.get('easing',{}).get('m_Curve'):

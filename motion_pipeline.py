@@ -147,6 +147,11 @@ def build_task(task_dir,output_root,*,backend_path=None,target_pmx=None,rules_pa
             path=out/(info['song']+'_camera.vmd')
             validation=vmd.write(path,'カメラ・照明',cameras=cameras)
             report['camera']=dict(file=str(path),sha256=sha(path),validation=validation,**camreport)
+            cam_unsup=camreport.get('unsupported_features') or {}
+            if cam_unsup.get('duplicate_move_id'):
+                report['warnings'].append(f"相机数据存在 {cam_unsup['duplicate_move_id']} 处非空 moveID 重复，已采用后者定义继续转换。")
+            if cam_unsup.get('moveSpeed_nonpositive'):
+                report['warnings'].append(f"相机数据存在 {cam_unsup['moveSpeed_nonpositive']} 个非正 moveSpeed（如 -1）分镜，已按默认速度 1.0 处理。")
         elif rules['camera_mode']!='off':report['warnings'].append('输入未提供相机数据，未生成相机 VMD。')
         all_heads={s:d['world'][next(i for i,b in enumerate(all_models[s].bones) if b.name=='頭')] for s,d in all_solved.items()}
         for index,(s,d) in enumerate(solved.items()):

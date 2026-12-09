@@ -608,5 +608,44 @@ class CoreTests(unittest.TestCase):
             self.assertGreater(abs(aim_vec[0]),0.05)
             self.assertGreater(aim_vec[0]*delta_mmd[0],0.0)
 
+    def test_bake_camera_ignores_empty_placeholders_and_allows_nonpositive_movespeed(self):
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t)/'cam_legacy_quirks.json'
+            p.write_text(json.dumps(dict(
+                cameraWorkData=[
+                    dict(startFrame=0,frameRate=60,moveID='a',shootingType='Stage',useStartTargetData=False,
+                         moveSpeed=-1.0,moveTransition=0.0),
+                    dict(startFrame=10,frameRate=60,moveID='b',shootingType='Stage',useStartTargetData=False,
+                         moveSpeed=0.0,moveTransition=0.0),
+                ],
+                customCameraMoveData=[
+                    dict(moveID='',cameraPos=[],tiltPanRoll=[],zoom=[],focus=[]),
+                    dict(moveID='',cameraPos=[],tiltPanRoll=[],zoom=[],focus=[]),
+                    dict(moveID='a',cameraPos=[dict(x=0,y=0,z=0),dict(x=0,y=0,z=2)],
+                         tiltPanRoll=[dict(x=0,y=0,z=0)]*2,zoom=[30.0]*2),
+                    dict(moveID='b',cameraPos=[dict(x=0,y=0,z=99)]*2,
+                         tiltPanRoll=[dict(x=0,y=0,z=0)]*2,zoom=[30.0]*2),
+                    dict(moveID='b',cameraPos=[dict(x=0,y=0,z=4)]*2,
+                         tiltPanRoll=[dict(x=0,y=0,z=0)]*2,zoom=[30.0]*2),
+                ]
+            )))
+            basis=np.array([[-1,0,0],[0,0,-1]])
+            _,pos,report=bake_camera(p,10,np.zeros(3),basis,load_rules())
+            # moveSpeed=-1.0 falls back to 1.0 (advances smoothly rather than freezing at z=0).
+            self.assertAlmostEqual(pos[0,2],0.0,places=4)
+            self.assertGreater(pos[4,2],10.0)
+            # Conflicting non-empty duplicate moveID='b' uses the latter definition (z=4 -> 50.0 PMX).
+            self.assertAlmostEqual(pos[5,2],50.0,places=4)
+            self.assertEqual(report['unsupported_features']['duplicate_move_id'],1)
+            self.assertEqual(report['unsupported_features']['moveSpeed_nonpositive'],2)
+
+            p_nan=Path(t)/'cam_nan_speed.json'
+            p_nan.write_text(json.dumps(dict(
+                cameraWorkData=[dict(startFrame=0,frameRate=60,moveID='a',shootingType='Stage',useStartTargetData=False,moveSpeed='inf')],
+                customCameraMoveData=[dict(moveID='a',cameraPos=[dict(x=0,y=0,z=0)]*2,tiltPanRoll=[dict(x=0,y=0,z=0)]*2,zoom=[30.0]*2)]
+            )))
+            with self.assertRaisesRegex(ValueError,'有限数'):
+                bake_camera(p_nan,4,np.zeros(3),basis,load_rules())
+
 
 if __name__=='__main__':unittest.main()
