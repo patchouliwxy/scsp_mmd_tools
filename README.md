@@ -86,6 +86,10 @@ powershell -ExecutionPolicy Bypass -File build_studio.ps1 -Python <python路径>
 
 ## 更新日志
 
+### v0.2.3 Preview (2026-12-09)
+
+- 修复部分歌曲相机数据中空占位 / 重复 `moveID` 及非正 `moveSpeed`（如 `-1`）导致的转换报错。
+
 ### v0.2.2 Preview (2026-11-23)
 
 - 新增「保留 `bust_up` 形态键」选项（默认关闭）。

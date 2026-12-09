@@ -89,6 +89,10 @@ Output is written to `Releases/scsp_mmd_tools/scsp_mmd_tools.exe` (preserving ex
 
 ## Changelog
 
+### v0.2.3 Preview (2026-12-09)
+
+- Fixed camera conversion errors caused by empty/duplicate `moveID` entries and non-positive `moveSpeed` values (e.g. `-1`) in some song assets.
+
 ### v0.2.2 Preview (2026-11-23)
 
 - Added optional **`保留 bust_up 形态键`** toggle (`--preserve-bust-morph`, off by default).
